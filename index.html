@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play Checkers vs a simple AI — works on GitHub Pages and locally.">
+    <title>Checkers vs AI</title>
+    <style>
+        :root{
+            --bg1: #a8d8ea;
+            --bg2: #d4e8f0;
+            --accent: #2c5f7c;
+            --square-size: clamp(40px, 9vmin, 60px);
+        }
+        html,body{height:100%;}
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+            background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+            max-width: calc(var(--square-size) * 8 + 80px);
+            width: 100%;
+            box-sizing: border-box;
+        }
+        h1 {
+            text-align: center;
+            color: var(--accent);
+            margin: 0 0 8px 0;
+            font-size: 1.3rem;
+        }
+        .info {
+            text-align: center;
+            margin-bottom: 14px;
+            font-size: 15px;
+            color: #34495e;
+        }
+        .status {
+            font-weight: 700;
+            color: #e74c3c;
+        }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, var(--square-size));
+            grid-template-rows: repeat(8, var(--square-size));
+            gap: 0;
+            border: 4px solid var(--accent);
+            border-radius: 8px;
+            overflow: hidden;
+            margin: 0 auto;
+            touch-action: manipulation;
+        }
+        .square {
+            width: var(--square-size);
+            height: var(--square-size);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .light { background: #f0e6d2; }
+        .dark  { background: #8b7355; }
+        .piece {
+            width: calc(var(--square-size) * 0.75);
+            height: calc(var(--square-size) * 0.75);
+            border-radius: 50%;
+            border: 2px solid rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: calc(var(--square-size) * 0.35);
+            transition: transform 0.18s;
+            box-sizing: border-box;
+        }
+        .piece:hover { transform: scale(1.06); }
+        .red { background: radial-gradient(circle at 30% 30%, #ff6b6b, #c92a2a); }
+        .black { background: radial-gradient(circle at 30% 30%, #495057, #212529); }
+        .king::after { content: '♔'; color: gold; font-size: 0.9em; }
+        .selected { box-shadow: 0 0 18px 6px #ffd700; transform: scale(1.08); }
+        .valid-move { background: rgba(46, 204, 113, 0.36); position: relative; }
+        .valid-move::after { content: '●'; font-size: calc(var(--square-size) * 0.5); color: rgba(46, 204, 113, 0.9); }
+        .buttons { margin-top: 14px; text-align: center; }
+        button { background: #3498db; color: white; border: none; padding: 10px 20px; font-size: 15px; border-radius: 8px; cursor: pointer; }
+        button:hover{ background:#2980b9 }
+        @media (max-width:420px){ .container{ padding:12px } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Checkers vs AI 🤖</h1>
+        <div class="info">
+            <div><span class="status" id="turn">Your Turn (Red)</span></div>
+            <div style="margin-top:8px">Red: <span id="redScore">12</span> | Black: <span id="blackScore">12</span></div>
+        </div>
+        <div id="board" role="grid" aria-label="Checkers board"></div>
+        <div class="buttons">
+            <button id="newGameBtn">New Game</button>
+        </div>
+    </div>
+
+    <script>
+        // Game constants
+        const EMPTY = 0, RED = 1, BLACK = 2, RED_KING = 3, BLACK_KING = 4;
+
+        // State
+        let board = [], selectedPiece = null, currentPlayer = RED, validMoves = [];
+
+        function initBoard(){
+            board = Array(8).fill().map(()=>Array(8).fill(EMPTY));
+            for(let r=0;r<3;r++) for(let c=0;c<8;c++) if((r+c)%2===1) board[r][c]=BLACK;
+            for(let r=5;r<8;r++) for(let c=0;c<8;c++) if((r+c)%2===1) board[r][c]=RED;
+        }
+
+        function renderBoard(){
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            for(let r=0;r<8;r++){
+                for(let c=0;c<8;c++){
+                    const sq = document.createElement('div');
+                    sq.className = `square ${(r+c)%2===0? 'light' : 'dark'}`;
+                    sq.dataset.row = r; sq.dataset.col = c;
+                    if(validMoves.some(m=>m.row===r&&m.col===c)) sq.classList.add('valid-move');
+                    const p = board[r][c];
+                    if(p!==EMPTY){
+                        const pEl = document.createElement('div');
+                        pEl.className='piece';
+                        if(p===RED||p===RED_KING) pEl.classList.add('red'); else pEl.classList.add('black');
+                        if(p===RED_KING||p===BLACK_KING) pEl.classList.add('king');
+                        if(selectedPiece && selectedPiece.row===r && selectedPiece.col===c) pEl.classList.add('selected');
+                        sq.appendChild(pEl);
+                    }
+                    sq.addEventListener('click', ()=>handleSquareClick(r,c));
+                    boardEl.appendChild(sq);
+                }
+            }
+            updateScore();
+        }
+
+        function handleSquareClick(row,col){
+            if(currentPlayer!==RED) return; // human is red
+            const piece = board[row][col];
+            const mv = validMoves.find(m=>m.row===row&&m.col===col);
+            if(mv){
+                makeMove(selectedPiece.row, selectedPiece.col, row, col, mv);
+                selectedPiece = null; validMoves = [];
+                if(!checkForWinner()){ currentPlayer = BLACK; updateTurn(); setTimeout(aiMove,450); }
+                return;
+            }
+            if(piece===RED||piece===RED_KING){ selectedPiece={row,col}; validMoves=getValidMovesForPiece(row,col); renderBoard(); }
+        }
+
+        function getValidMovesForPiece(row,col){
+            const piece = board[row][col]; if(piece===EMPTY) return [];
+            const moves = []; const isKing = (piece===RED_KING||piece===BLACK_KING); const isRed = (piece===RED||piece===RED_KING);
+            const directions = isKing? [[-1,-1],[-1,1],[1,-1],[1,1]] : (isRed? [[-1,-1],[-1,1]] : [[1,-1],[1,1]]);
+            // jumps
+            for(const [dr,dc] of directions){
+                const mr=row+dr, mc=col+dc, er=row+dr*2, ec=col+dc*2;
+                if(er>=0&&er<8&&ec>=0&&ec<8){
+                    const mid=board[mr][mc], end=board[er][ec];
+                    if(end===EMPTY && mid!==EMPTY){ const midIsRed = (mid===RED||mid===RED_KING); if(isRed!==midIsRed) moves.push({row:er,col:ec,isJump:true, jumpedRow:mr, jumpedCol:mc}); }
+                }
+            }
+            if(moves.length>0) return moves;
+            // regular
+            for(const [dr,dc] of directions){ const nr=row+dr, nc=col+dc; if(nr>=0&&nr<8&&nc>=0&&nc<8 && board[nr][nc]===EMPTY) moves.push({row:nr,col:nc,isJump:false}); }
+            return moves;
+        }
+
+        function makeMove(fr,fc,tr,tc,moveInfo){
+            const piece = board[fr][fc]; board[tr][tc]=piece; board[fr][fc]=EMPTY;
+            if(moveInfo && moveInfo.isJump) board[moveInfo.jumpedRow][moveInfo.jumpedCol]=EMPTY;
+            if(piece===RED && tr===0) board[tr][tc]=RED_KING; else if(piece===BLACK && tr===7) board[tr][tc]=BLACK_KING;
+            renderBoard();
+        }
+
+        function aiMove(){
+            const all=[];
+            for(let r=0;r<8;r++)for(let c=0;c<8;c++){ const p=board[r][c]; if(p===BLACK||p===BLACK_KING){ const moves=getValidMovesForPiece(r,c); for(const m of moves) all.push({fromRow:r,fromCol:c,toRow:m.row,toCol:m.col,moveInfo:m}); }}
+            if(all.length===0){ checkForWinner(); return; }
+            const jumpAll = all.filter(a=>a.moveInfo.isJump); const pool = jumpAll.length? jumpAll: all;
+            let best=null, bestScore=-Infinity; for(const mv of pool){ const s=evaluateMove(mv); if(s>bestScore){ bestScore=s; best=mv; }}
+            if(best){ makeMove(best.fromRow,best.fromCol,best.toRow,best.toCol,best.moveInfo); if(!checkForWinner()){ currentPlayer = RED; updateTurn(); }}
+        }
+
+        function evaluateMove(move){
+            let score = Math.random()*5; if(move.moveInfo.isJump) score+=50; score += move.toRow*2; if(move.toRow===7) score+=30; const centerDist=Math.abs(move.toCol-3.5); score += (3.5-centerDist)*3; return score;
+        }
+
+        function checkForWinner(){ let r=0,b=0; for(let i=0;i<8;i++)for(let j=0;j<8;j++){ const p=board[i][j]; if(p===RED||p===RED_KING) r++; if(p===BLACK||p===BLACK_KING) b++; } if(r===0){ document.getElementById('turn').textContent='🤖 AI Wins!'; return true; } if(b===0){ document.getElementById('turn').textContent='🎉 You Win!'; return true; } return false; }
+
+        function updateTurn(){ document.getElementById('turn').textContent = currentPlayer===RED? 'Your Turn (Red)' : 'AI Thinking... (Black)'; }
+
+        function updateScore(){ let r=0,b=0; for(let i=0;i<8;i++)for(let j=0;j<8;j++){ const p=board[i][j]; if(p===RED||p===RED_KING) r++; if(p===BLACK||p===BLACK_KING) b++; } document.getElementById('redScore').textContent=r; document.getElementById('blackScore').textContent=b; }
+
+        function resetGame(){ initBoard(); selectedPiece=null; currentPlayer=RED; validMoves=[]; updateTurn(); renderBoard(); }
+
+        // Wire up new game button
+        document.addEventListener('DOMContentLoaded', ()=>{
+            document.getElementById('newGameBtn').addEventListener('click', resetGame);
+            initBoard(); renderBoard(); updateTurn();
+        });
+    </script>
+</body>
+</html>
